@@ -2,7 +2,10 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { BottomNav } from "@/components/bottom-nav";
 import { useProfile } from "@/hooks/use-profile";
 import { useRazorpay } from "@/hooks/use-razorpay";
-import { RazorpayCheckout } from "@/components/razorpay-checkout";
+import {
+  RazorpayCheckout,
+  type RazorpaySuccessResponse,
+} from "@/components/razorpay-checkout";
 import { useState } from "react";
 import { Check, Sparkles } from "lucide-react";
 import { toast } from "sonner";
@@ -14,7 +17,10 @@ export const Route = createFileRoute("/pricing")({
   head: () => ({
     meta: [
       { title: "Pricing — linQ" },
-      { name: "description", content: "Free, weekly and monthly plans for linQ ride matching." },
+      {
+        name: "description",
+        content: "Free, weekly and monthly plans for linQ ride matching.",
+      },
     ],
   }),
   component: Pricing,
@@ -47,7 +53,12 @@ const tiers: {
     name: "Monthly",
     price: "₹49",
     per: "30 days",
-    perks: ["8 Requests Per Day", "Valid For 30 Days", "Priority matching", "Boosted ride post visibility"],
+    perks: [
+      "8 Requests Per Day",
+      "Valid For 30 Days",
+      "Priority matching",
+      "Boosted ride post visibility",
+    ],
     highlight: true,
   },
 ];
@@ -60,43 +71,57 @@ function Pricing() {
   const queryClient = useQueryClient();
   const plan = profile?.plan || "free";
   const everPaid = !!profile?.ever_paid;
-  const hasPaidOrOnPaidPlan = everPaid || plan !== "free" || !!profile?.plan_expiry;
+  const hasPaidOrOnPaidPlan =
+    everPaid || plan !== "free" || !!profile?.plan_expiry;
   const [selectedPlan, setSelectedPlan] = useState<Plan | null>(null);
   const [orderId, setOrderId] = useState<string | null>(null);
 
-  const handleUpgrade = async (p: Plan) => {
+  const handlePlanSelection = async (p: Plan) => {
     if (p === "free") {
-      updateProfile({ plan: p, plan_expiry: null });
+      await updateProfile({ plan: p, plan_expiry: null });
       return;
     }
 
-    // Auth check: Redirect non-authenticated users to login page
+    setSelectedPlan(p);
+    setOrderId(null);
+  };
+
+  const handleCheckout = async () => {
+    if (!selectedPlan || selectedPlan === "free") return;
+
     if (!user) {
-      navigate({ to: "/login" });
+      navigate({ to: "/login", search: { mode: "login" } });
       return;
     }
 
-    const amount = p === "weekly" ? 1900 : 4900;
+    const amount = selectedPlan === "weekly" ? 1900 : 4900;
     try {
-      const order = await createOrder(amount, `plan_${p}_${Date.now()}`);
+      const order = await createOrder(
+        amount,
+        `plan_${selectedPlan}_${Date.now()}`,
+      );
       setOrderId(order.id);
-      setSelectedPlan(p);
     } catch (err) {
       console.error("Failed to create order:", err);
+      toast.error(
+        err instanceof Error ? err.message : "Could not start checkout.",
+      );
     }
   };
 
-  const handlePaymentSuccess = async (response: any) => {
+  const handlePaymentSuccess = async (response: RazorpaySuccessResponse) => {
+    if (!selectedPlan) {
+      toast.error("Select a plan before completing payment.");
+      return;
+    }
+
     try {
-      console.log("Payment successful, verifying with planType:", selectedPlan);
       const verification = await verifyPayment(
         response.razorpay_order_id,
         response.razorpay_payment_id,
         response.razorpay_signature,
-        selectedPlan
+        selectedPlan,
       );
-
-      console.log("Verification response:", verification);
 
       if (verification.success) {
         toast.success("Plan activated successfully!");
@@ -107,18 +132,23 @@ function Pricing() {
       }
     } catch (err) {
       console.error("Payment verification failed:", err);
-      toast.error("Payment verification failed. Please contact support.");
+      toast.error(
+        err instanceof Error ? err.message : "Payment verification failed.",
+      );
     }
   };
 
-  const handlePaymentFailure = (error: any) => {
-    console.error("Payment failed:", error);
-    setSelectedPlan(null);
+  const handlePaymentFailure = (paymentError: unknown) => {
+    console.error("Payment failed:", paymentError);
     setOrderId(null);
+    toast.error(
+      paymentError instanceof Error
+        ? paymentError.message
+        : "Payment could not be completed.",
+    );
   };
 
   const handlePaymentClose = () => {
-    setSelectedPlan(null);
     setOrderId(null);
   };
 
@@ -126,8 +156,12 @@ function Pricing() {
     <main className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-6xl px-5 pt-10 pb-32 lg:px-8 lg:pt-16">
         <div className="text-center">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-primary">Pricing</p>
-          <h1 className="mt-2 text-3xl font-bold lg:text-5xl">Simple, fair, ride-shared</h1>
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-primary">
+            Pricing
+          </p>
+          <h1 className="mt-2 text-3xl font-bold lg:text-5xl">
+            Simple, fair, ride-shared
+          </h1>
           <p className="mx-auto mt-3 max-w-xl text-sm text-muted-foreground lg:text-base">
             Start free. Upgrade only when you want more matches.
           </p>
@@ -136,14 +170,17 @@ function Pricing() {
         <div className="mt-10 grid gap-5 lg:grid-cols-3">
           {tiers.map((t) => {
             const current = plan === t.id;
+            const selected = selectedPlan === t.id;
             const freeDisabled = t.id === "free" && hasPaidOrOnPaidPlan;
             return (
               <div
                 key={t.id}
-                className={`relative rounded-3xl border p-7 ${
-                  t.highlight
-                    ? "border-primary bg-primary/5 shadow-[0_30px_80px_-30px_color-mix(in_oklab,var(--color-primary)_50%,transparent)]"
-                    : "border-border bg-card"
+                className={`relative rounded-3xl border p-7 transition ${
+                  selected
+                    ? "border-primary bg-primary/10 ring-2 ring-primary ring-offset-2 ring-offset-background"
+                    : t.highlight
+                      ? "border-primary bg-primary/5 shadow-[0_30px_80px_-30px_color-mix(in_oklab,var(--color-primary)_50%,transparent)]"
+                      : "border-border bg-card"
                 }`}
               >
                 {t.highlight && (
@@ -157,7 +194,9 @@ function Pricing() {
                 </div>
                 <p className="mt-4">
                   <span className="text-4xl font-bold">{t.price}</span>
-                  <span className="ml-2 text-sm text-muted-foreground">/ {t.per}</span>
+                  <span className="ml-2 text-sm text-muted-foreground">
+                    / {t.per}
+                  </span>
                 </p>
                 <ul className="mt-5 space-y-2.5 text-sm">
                   {t.perks.map((p) => (
@@ -168,27 +207,54 @@ function Pricing() {
                 </ul>
                 <button
                   disabled={current || loading || freeDisabled}
-                  onClick={freeDisabled ? undefined : () => handleUpgrade(t.id)}
+                  onClick={
+                    freeDisabled ? undefined : () => handlePlanSelection(t.id)
+                  }
                   className={`mt-7 w-full rounded-full py-3 text-sm font-semibold transition ${
                     current
                       ? "bg-secondary text-muted-foreground"
-                      : t.highlight
+                      : selected
                         ? "bg-primary text-primary-foreground"
-                        : "bg-foreground text-background"
+                        : t.highlight
+                          ? "bg-primary text-primary-foreground"
+                          : "bg-foreground text-background"
                   }`}
                 >
-                  {loading && selectedPlan === t.id
-                    ? "Processing..."
-                    : current
-                      ? "Current plan"
+                  {current
+                    ? "Current plan"
+                    : selected
+                      ? "Selected"
                       : t.id === "free"
                         ? "Free"
-                        : `Pay ${t.price}`}
+                        : `Select ${t.name}`}
                 </button>
               </div>
             );
           })}
         </div>
+
+        {selectedPlan && (
+          <div className="mx-auto mt-7 flex max-w-xl flex-col gap-4 rounded-2xl border border-primary/30 bg-primary/5 p-5 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                Selected plan
+              </p>
+              <p className="mt-1 font-semibold capitalize">
+                {selectedPlan} ·{" "}
+                {selectedPlan === "weekly"
+                  ? "₹19 for 7 days"
+                  : "₹49 for 30 days"}
+              </p>
+            </div>
+            <button
+              onClick={handleCheckout}
+              disabled={loading}
+              className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-60"
+            >
+              {loading ? "Starting checkout..." : "Continue to payment"}
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="mt-6 rounded-2xl bg-destructive/10 p-4 text-center text-sm text-destructive">
@@ -198,9 +264,9 @@ function Pricing() {
 
         {selectedPlan && orderId && (
           <RazorpayCheckout
-            amount={selectedPlan === "weekly" ? 19 : 49}
+            amount={selectedPlan === "weekly" ? 1900 : 4900}
             orderId={orderId}
-            name="GoTogetherRides"
+            name="linQ"
             description={`${selectedPlan} plan`}
             onSuccess={handlePaymentSuccess}
             onFailure={handlePaymentFailure}

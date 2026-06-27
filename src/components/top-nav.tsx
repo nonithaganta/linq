@@ -1,5 +1,14 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { Home, Search, ClipboardList, CreditCard, User, Sun, Moon, Briefcase } from "lucide-react";
+import {
+  Home,
+  Search,
+  ClipboardList,
+  CreditCard,
+  User,
+  Sun,
+  Moon,
+  Briefcase,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth-provider";
 import { useProfile } from "@/hooks/use-profile";
 import { useTheme } from "@/lib/theme";
@@ -30,7 +39,8 @@ export function TopNav() {
 
         <nav className="flex items-center gap-1">
           {links.map((l) => {
-            const active = l.to === "/" ? pathname === "/" : pathname.startsWith(l.to);
+            const active =
+              l.to === "/" ? pathname === "/" : pathname.startsWith(l.to);
             return (
               <Link
                 key={l.to}
@@ -46,13 +56,13 @@ export function TopNav() {
               </Link>
             );
           })}
-          <a
-            href="https://tally.so/r/5BedVQ"
+          <Link
+            to="/career"
             className="flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition text-muted-foreground hover:bg-secondary hover:text-foreground"
           >
             <Briefcase className="size-4" />
             Career
-          </a>
+          </Link>
         </nav>
 
         <div className="flex items-center gap-3">
@@ -71,18 +81,22 @@ export function TopNav() {
               <span className="flex size-8 items-center justify-center rounded-full bg-gradient-to-br from-primary/70 to-primary/30 text-primary-foreground">
                 <User className="size-4" />
               </span>
-              <span className="max-w-[8rem] truncate">{profile?.name ?? "Profile"}</span>
+              <span className="max-w-[8rem] truncate">
+                {profile?.name ?? "Profile"}
+              </span>
             </Link>
           ) : (
             <>
               <Link
                 to="/login"
+                search={{ mode: "login" }}
                 className="rounded-full border border-border bg-card/60 px-4 py-2 text-sm font-medium text-foreground hover:bg-secondary"
               >
                 Sign in
               </Link>
               <Link
                 to="/login"
+                search={{ mode: "signup" }}
                 className="rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground hover:opacity-95"
               >
                 Get started

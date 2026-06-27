@@ -1,8 +1,9 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type',
 }
 
 serve(async (req) => {
@@ -14,12 +15,13 @@ serve(async (req) => {
   try {
     const { amount, currency = 'INR', receipt } = await req.json()
 
-    if (!amount || amount <= 0) {
+    const allowedAmounts = new Set([1900, 4900])
+    if (!Number.isInteger(amount) || !allowedAmounts.has(amount)) {
       console.error('Create order error: Invalid amount', { amount })
-      return new Response(
-        JSON.stringify({ error: 'Invalid amount' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      return new Response(JSON.stringify({ error: 'Invalid plan amount' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     const razorpayKeyId = Deno.env.get('RAZORPAY_KEY_ID')?.trim()
@@ -29,7 +31,10 @@ serve(async (req) => {
       console.error('Create order error: Razorpay credentials not configured')
       return new Response(
         JSON.stringify({ error: 'Razorpay credentials not configured' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
       )
     }
 
@@ -40,7 +45,7 @@ serve(async (req) => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Basic ${auth}`,
+        Authorization: `Basic ${auth}`,
       },
       body: JSON.stringify({
         amount: amount, // Frontend already sends amount in paise
@@ -48,8 +53,8 @@ serve(async (req) => {
         receipt: receipt || `receipt_${Date.now()}`,
         notes: {
           key1: 'value3',
-          key2: 'value2'
-        }
+          key2: 'value2',
+        },
       }),
     })
 
@@ -65,23 +70,26 @@ serve(async (req) => {
         ? 'Invalid Razorpay API credentials. Regenerate Key ID and Key Secret in Razorpay Dashboard (Settings → API Keys), then update RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in Supabase secrets and VITE_RAZORPAY_KEY_ID in your frontend env.'
         : description
 
-      console.error('Create order error:', { status: response.status, description, error })
-      return new Response(
-        JSON.stringify({ error }),
-        { status: isAuthError ? 401 : 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      console.error('Create order error:', {
+        status: response.status,
+        description,
+        error,
+      })
+      return new Response(JSON.stringify({ error }), {
+        status: isAuthError ? 401 : 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     console.log('Razorpay order created successfully', { orderId: data.id })
-    return new Response(
-      JSON.stringify(data),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    return new Response(JSON.stringify(data), {
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
   } catch (error) {
     console.error('Create order unexpected error:', error)
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
   }
 })

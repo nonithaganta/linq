@@ -37,6 +37,7 @@ yarn-error.log*
 
 # Supabase local/dev artifacts (never commit)
 supabase/.temp/
+supabase/.branches/
 
 # vercel
 .vercel

@@ -4,8 +4,12 @@ import { useAuth } from "@/lib/auth-provider";
 import { useProfile } from "@/hooks/use-profile";
 import { useEffect } from "react";
 import { Logo } from "@/components/logo";
+import { z } from "zod";
 
 export const Route = createFileRoute("/login")({
+  validateSearch: z.object({
+    mode: z.enum(["login", "signup"]).catch("login"),
+  }),
   head: () => ({ meta: [{ title: "Sign in — linQ" }] }),
   component: Login,
 });
@@ -14,6 +18,7 @@ function Login() {
   const { user, loading: authLoading, signInWithGoogle } = useAuth();
   const { profile, isLoading: profileLoading } = useProfile();
   const navigate = useNavigate();
+  const { mode } = Route.useSearch();
 
   useEffect(() => {
     if (!authLoading && user && !profileLoading) {
@@ -36,9 +41,13 @@ function Login() {
           <Logo size="default" />
           <span className="text-xl font-bold">linQ</span>
         </div>
-        <h1 className="mt-6 text-3xl font-bold">Welcome</h1>
+        <h1 className="mt-6 text-3xl font-bold">
+          {mode === "login" ? "Welcome back" : "Create your Linq account"}
+        </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Sign in to find verified ride partners going your way.
+          {mode === "login"
+            ? "Sign in to find verified ride partners going your way."
+            : "Join Linq to start sharing rides safely and easily."}
         </p>
 
         <button

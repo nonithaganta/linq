@@ -1,10 +1,11 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
-import { createHmac } from "https://deno.land/std@0.168.0/crypto/mod.ts"
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
+import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
+import { createHmac } from 'https://deno.land/std@0.168.0/crypto/mod.ts'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers':
+    'authorization, x-client-info, apikey, content-type',
 }
 
 serve(async (req) => {
@@ -14,35 +15,54 @@ serve(async (req) => {
   }
 
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, planType } = await req.json()
+    const {
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature,
+      planType,
+    } = await req.json()
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
-      console.error('Verify payment error: Missing required payment details', { razorpay_order_id, razorpay_payment_id, razorpay_signature })
+      console.error('Verify payment error: Missing required payment details', {
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature,
+      })
       return new Response(
         JSON.stringify({ error: 'Missing required payment details' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
       )
     }
 
     if (!planType) {
       console.error('Verify payment error: Missing planType')
-      return new Response(
-        JSON.stringify({ error: 'Missing plan type' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      return new Response(JSON.stringify({ error: 'Missing plan type' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
-    const razorpayKeySecret = Deno.env.get('RAZORPAY_KEY_SECRET')
+    const razorpayKeySecret = Deno.env.get('RAZORPAY_KEY_SECRET')?.trim()
 
     if (!razorpayKeySecret) {
       console.error('Verify payment error: Razorpay credentials not configured')
       return new Response(
         JSON.stringify({ error: 'Razorpay credentials not configured' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
       )
     }
 
-    console.log('Verifying Razorpay payment', { razorpay_order_id, razorpay_payment_id, planType })
+    console.log('Verifying Razorpay payment', {
+      razorpay_order_id,
+      razorpay_payment_id,
+      planType,
+    })
 
     // Generate signature for verification
     const generatedSignature = await createHmac(
@@ -59,32 +79,74 @@ serve(async (req) => {
     const isValid = generatedSignature === razorpay_signature
 
     if (!isValid) {
-      console.error('Verify payment error: Invalid payment signature', { generatedSignature, razorpay_signature })
+      console.error('Verify payment error: Invalid payment signature', {
+        generatedSignature,
+        razorpay_signature,
+      })
       return new Response(
         JSON.stringify({ error: 'Invalid payment signature', verified: false }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
       )
     }
 
     // Fetch payment details from Razorpay to double-check
-    const razorpayKeyId = Deno.env.get('RAZORPAY_KEY_ID')
+    const razorpayKeyId = Deno.env.get('RAZORPAY_KEY_ID')?.trim()
     const auth = btoa(`${razorpayKeyId}:${razorpayKeySecret}`)
-    
-    console.log('Fetching payment details from Razorpay', { razorpay_payment_id })
-    const paymentResponse = await fetch(`https://api.razorpay.com/v1/payments/${razorpay_payment_id}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Basic ${auth}`,
-      },
+
+    console.log('Fetching payment details from Razorpay', {
+      razorpay_payment_id,
     })
+    const paymentResponse = await fetch(
+      `https://api.razorpay.com/v1/payments/${razorpay_payment_id}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Basic ${auth}`,
+        },
+      },
+    )
 
     const paymentData = await paymentResponse.json()
 
     if (!paymentResponse.ok) {
-      console.error('Verify payment error: Failed to fetch payment details', { status: paymentResponse.status, paymentData })
+      console.error('Verify payment error: Failed to fetch payment details', {
+        status: paymentResponse.status,
+        paymentData,
+      })
       return new Response(
         JSON.stringify({ error: 'Failed to fetch payment details' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
+      )
+    }
+
+    const expectedAmount =
+      planType === 'weekly' ? 1900 : planType === 'monthly' ? 4900 : null
+    if (
+      !expectedAmount ||
+      paymentData.amount !== expectedAmount ||
+      paymentData.currency !== 'INR'
+    ) {
+      console.error(
+        'Verify payment error: Payment does not match selected plan',
+        {
+          planType,
+          expectedAmount,
+          actualAmount: paymentData.amount,
+          currency: paymentData.currency,
+        },
+      )
+      return new Response(
+        JSON.stringify({ error: 'Payment does not match the selected plan' }),
+        {
+          status: 400,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
       )
     }
 
@@ -93,26 +155,27 @@ serve(async (req) => {
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const supabaseServiceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
 
-    const supabaseClient = createClient(
-      supabaseUrl,
-      supabaseServiceRoleKey,
-      {
-        global: {
-          headers: {
-            Authorization: token || '',
-          },
+    const supabaseClient = createClient(supabaseUrl, supabaseServiceRoleKey, {
+      global: {
+        headers: {
+          Authorization: token || '',
         },
-      }
-    )
+      },
+    })
 
-    const { data: { user }, error: userError } = await supabaseClient.auth.getUser()
+    const {
+      data: { user },
+      error: userError,
+    } = await supabaseClient.auth.getUser()
 
     if (userError || !user) {
-      console.error('Verify payment error: User not authenticated', { userError })
-      return new Response(
-        JSON.stringify({ error: 'User not authenticated' }),
-        { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      console.error('Verify payment error: User not authenticated', {
+        userError,
+      })
+      return new Response(JSON.stringify({ error: 'User not authenticated' }), {
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     console.log('Updating plan for user:', user.id, 'Selected plan:', planType)
@@ -127,10 +190,10 @@ serve(async (req) => {
       expiryDate.setDate(now.getDate() + 30)
     } else {
       console.error('Verify payment error: Invalid plan type', { planType })
-      return new Response(
-        JSON.stringify({ error: 'Invalid plan type' }),
-        { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-      )
+      return new Response(JSON.stringify({ error: 'Invalid plan type' }), {
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
     }
 
     // Update profiles table
@@ -148,31 +211,38 @@ serve(async (req) => {
       console.error('Profile update failed:', updateError)
       return new Response(
         JSON.stringify({ error: 'Failed to update profile' }),
-        { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        {
+          status: 500,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        },
       )
     }
 
-    console.log('Profile updated successfully', { userId: user.id, plan: planType, expiry: expiryDate.toISOString() })
+    console.log('Profile updated successfully', {
+      userId: user.id,
+      plan: planType,
+      expiry: expiryDate.toISOString(),
+    })
 
     return new Response(
-      JSON.stringify({ 
+      JSON.stringify({
         success: true,
-        verified: true, 
+        verified: true,
         payment_id: razorpay_payment_id,
         order_id: razorpay_order_id,
         amount: paymentData.amount,
         currency: paymentData.currency,
         status: paymentData.status,
         plan: planType,
-        expiry: expiryDate.toISOString()
+        expiry: expiryDate.toISOString(),
       }),
-      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+      { headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
     )
   } catch (error) {
     console.error('Verify payment unexpected error:', error)
-    return new Response(
-      JSON.stringify({ error: error.message }),
-      { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
-    )
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    })
   }
 })
